@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import argparse
+import uuid
 from pathlib import Path
 
 import aiofiles
@@ -40,19 +41,17 @@ async def copy_file(file_path: Path, output_dir: Path) -> None:
     try:
         await aiofiles.os.makedirs(dest_dir, exist_ok=True)
 
-        dest_file = dest_dir / file_path.name
+        unique_name = f"{file_path.stem}_{uuid.uuid4().hex}{file_path.suffix}"
+        dest_file = dest_dir / unique_name
 
-        counter = 1
-        while dest_file.exists():
-            dest_file = dest_dir / f"{file_path.stem}_{counter}{file_path.suffix}"
-            counter += 1
+        async with aiofiles.open(file_path, "rb") as src, aiofiles.open(
+            dest_file, "wb"
+        ) as dst:
 
-        async with aiofiles.open(file_path, "rb") as src:
-            content = await src.read()
-        async with aiofiles.open(dest_file, "wb") as dst:
-            await dst.write(content)
+            while chunk := await src.read(1024 * 1024):
+                await dst.write(chunk)
 
-        logger.info("Copied: %s  →  %s", file_path.name, dest_dir)
+        logger.info("Copied: %s  →  %s", file_path.name, dest_file)
 
     except Exception as exc:
         logger.error("Copy error '%s': %s", file_path, exc)
@@ -61,7 +60,7 @@ async def copy_file(file_path: Path, output_dir: Path) -> None:
 async def read_folder(source_dir: Path, output_dir: Path) -> None:
     if not source_dir.is_dir():
         logger.error(
-            "The output folder does not exist or is not a directory: %s", source_dir
+            "The source folder does not exist or is not a directory: %s", source_dir
         )
         return
 
